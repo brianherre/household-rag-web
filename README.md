@@ -1,9 +1,3 @@
-<!--
-Draft README for the separate frontend repository. Copy it to that repo's
-README.md when you create it (DEPLOY-01), then delete this file. The frontend
-itself is built in DEPLOY-05.
--->
-
 # Household manuals: frontend
 
 Chat frontend for the [household-rag](https://github.com/brianherre/household-rag)
