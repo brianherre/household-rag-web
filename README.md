@@ -84,5 +84,5 @@ npm run dev          # http://localhost:3000
 | Item | Value |
 | --- | --- |
 | Backend repository | `https://github.com/brianherre/household-rag` |
-| Frontend URL (Vercel) | _TBD (DEPLOY-06)_ |
-| Backend API URL (Heroku) | _TBD (DEPLOY-06)_ |
+| Frontend URL (Vercel) | `https://household-rag-web-two.vercel.app` |
+| Backend API URL (Heroku) | `https://brianherre-household-rag-327666227278.herokuapp.com` |

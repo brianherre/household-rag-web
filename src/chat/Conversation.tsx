@@ -45,7 +45,7 @@ function AssistantBubble({ children }: { children: React.ReactNode }) {
 
 export function Conversation({ threadId }: { threadId: string | null }) {
   const { live, busy, error, send, clearError, sourcesFor } = useChat();
-  const stateQuery = useThreadState(threadId);
+  const stateQuery = useThreadState(threadId, live !== null && live.threadId === threadId);
   const state = stateQuery.data;
 
   // Follow new content while the reader is at the bottom; leave them alone if

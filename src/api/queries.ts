@@ -21,7 +21,12 @@ export function useThreads() {
   });
 }
 
-export function useThreadState(threadId: string | null) {
+/**
+ * `ownRunActive`: this tab is streaming a reply on the thread. Its saved state
+ * then says "running" too, but the stream already reports progress, so the
+ * polling meant for a reply in another tab is skipped.
+ */
+export function useThreadState(threadId: string | null, ownRunActive = false) {
   const { api } = useAuth();
   return useQuery({
     queryKey: ["state", threadId],
@@ -33,7 +38,8 @@ export function useThreadState(threadId: string | null) {
       ),
     enabled: threadId !== null,
     // A reply running elsewhere (another tab): check until it finishes.
-    refetchInterval: (query) => (query.state.data?.run_status === "running" ? POLL_MS : false),
+    refetchInterval: (query) =>
+      !ownRunActive && query.state.data?.run_status === "running" ? POLL_MS : false,
     retry: (count, error) => !notFound(error) && count < 2,
   });
 }
