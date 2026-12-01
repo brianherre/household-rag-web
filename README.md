@@ -66,8 +66,14 @@ npm run dev          # http://localhost:3000
 
 ## How it behaves
 
-- **Sidebar:** conversations newest first, a New chat button, the privacy
-  notice, and sign-out (which clears the session, cached data and chat state).
+- **Sidebar:** conversations newest first, a New chat button, a Library button,
+  the privacy notice, and sign-out (which clears the session, cached data and
+  chat state).
+- **Library:** lists every manual in the household library alphabetically, with
+  its processing status, whether it is searchable, its size in passages, and a
+  link to the PDF. It reads `GET /documents` afresh each time it opens. (The
+  assistant itself has no tool for listing manuals; this panel is the way to
+  see what is in the library.)
 - **First message:** creates the thread, then requests the title and starts the
   streamed reply in parallel; the sidebar shows the title when it arrives.
 - **Replies** stream in, with a Sources list (manual, page, excerpt) once the

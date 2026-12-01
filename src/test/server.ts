@@ -70,6 +70,9 @@ export class FakeBackend {
   threads: Thread[] = [];
   states = new Map<string, State>();
   documents = new Map<string, DocumentStatus[]>();
+  /** What GET /documents returns; libraryStatus other than 200 is an error. */
+  library: DocumentStatus[] = [];
+  libraryStatus = 200;
   requests: RecordedRequest[] = [];
   stream: StreamHandler = (threadId) => {
     const run = uuid();
@@ -196,6 +199,11 @@ export class FakeBackend {
         }
         return this.persistTurn(threadId, message, response);
       }),
+      http.get(`${API}/documents`, () =>
+        this.libraryStatus === 200
+          ? HttpResponse.json(this.library)
+          : HttpResponse.json({ detail: "Server error" }, { status: this.libraryStatus }),
+      ),
       http.get(`${API}/documents/:id`, ({ params }) => {
         const sequence = this.documents.get(String(params.id));
         if (!sequence || sequence.length === 0) {

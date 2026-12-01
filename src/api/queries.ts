@@ -59,3 +59,16 @@ export function useDocumentStatus(documentId: string) {
     retry: (count, error) => !notFound(error) && count < 2,
   });
 }
+
+/** The whole household library. Fetched afresh every time a view mounts it. */
+export function useLibrary() {
+  const { api } = useAuth();
+  return useQuery({
+    queryKey: ["library"],
+    queryFn: () => unwrap(api.client.GET("/documents")),
+    staleTime: 0,
+    refetchOnMount: "always",
+    // One quick retry; the panel offers "Try again" rather than a long wait.
+    retry: 1,
+  });
+}

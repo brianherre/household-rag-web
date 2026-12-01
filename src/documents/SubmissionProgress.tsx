@@ -2,14 +2,8 @@
 import { useDocumentStatus } from "@/api/queries";
 import type { Submission } from "@/api/events";
 
-import { describeProgress, type Tone } from "./progress";
-
-const TONES: Record<Tone, string> = {
-  pending: "bg-amber-50 text-amber-900 border-amber-200",
-  working: "bg-sky-50 text-sky-900 border-sky-200",
-  ready: "bg-emerald-50 text-emerald-900 border-emerald-200",
-  failed: "bg-rose-50 text-rose-900 border-rose-200",
-};
+import { describeProgress } from "./progress";
+import { TONES } from "./tones";
 
 function SubmissionRow({ submission }: { submission: Submission }) {
   const { data, isError } = useDocumentStatus(submission.document_id);
