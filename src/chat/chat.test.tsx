@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -334,4 +334,143 @@ describe("duplicate sends and busy threads", () => {
     },
     10_000,
   );
+});
+
+
+/** jsdom has no layout: give the message list a fake height and scroll position. */
+function fakeLayout(list: HTMLElement, height: number, viewport: number, top: number) {
+  const box = { height, viewport, top };
+  Object.defineProperty(list, "scrollHeight", { configurable: true, get: () => box.height });
+  Object.defineProperty(list, "clientHeight", { configurable: true, get: () => box.viewport });
+  Object.defineProperty(list, "scrollTop", {
+    configurable: true,
+    get: () => box.top,
+    set: (value: number) => {
+      box.top = value;
+    },
+  });
+  return box;
+}
+
+/** The reader scrolls the list themselves. */
+function scrollTo(list: HTMLElement, box: { top: number }, top: number) {
+  box.top = top;
+  fireEvent.scroll(list);
+}
+
+describe("scrolling", () => {
+  /** A reply whose text arrives in three steps, each released by the test. */
+  function gatedReply() {
+    const gates = [deferred(), deferred(), deferred()];
+    backend.stream = (threadId) => {
+      const run = uuid();
+      return sseResponse(
+        [
+          events.started(threadId, run),
+          events.delta(threadId, run, "One. "),
+          events.delta(threadId, run, "Two. "),
+          events.delta(threadId, run, "Three."),
+          events.completed(threadId, run),
+        ],
+        async (index) => {
+          if (index >= 1 && index <= 3) await gates[index - 1].promise;
+        },
+      );
+    };
+    return gates;
+  }
+
+  it("follows a streaming reply while the reader is at the bottom", async () => {
+    const saved = backend.addThread(thread("Kettle"));
+    const gates = gatedReply();
+    renderApp(`/c/${saved.id}`);
+    const list = await screen.findByTestId("message-list");
+    const box = fakeLayout(list, 1000, 400, 600); // at the bottom
+
+    await send("Tell me");
+    box.height = 1300; // the first part makes the list taller
+    gates[0].resolve();
+    await expectText("One.");
+    await waitFor(() => expect(box.top).toBe(1300));
+
+    box.height = 1600;
+    gates[1].resolve();
+    gates[2].resolve();
+    await expectText("One. Two. Three.");
+    await waitFor(() => expect(box.top).toBe(1600));
+  });
+
+  it("leaves a reader who scrolled up where they are", async () => {
+    const saved = backend.addThread(thread("Kettle"));
+    const gates = gatedReply();
+    renderApp(`/c/${saved.id}`);
+    const list = await screen.findByTestId("message-list");
+    const box = fakeLayout(list, 1000, 400, 600);
+
+    await send("Tell me");
+    box.height = 1300;
+    gates[0].resolve();
+    await expectText("One.");
+    await waitFor(() => expect(box.top).toBe(1300));
+
+    scrollTo(list, box, 200); // rereading an earlier answer
+    box.height = 1600;
+    gates[1].resolve();
+    gates[2].resolve();
+    await expectText("One. Two. Three.");
+    expect(box.top).toBe(200);
+  });
+
+  it("goes to the bottom when the reader sends a message, even if scrolled up", async () => {
+    const saved = backend.addThread(thread("Kettle"));
+    renderApp(`/c/${saved.id}`);
+    const list = await screen.findByTestId("message-list");
+    const box = fakeLayout(list, 1000, 400, 600);
+    scrollTo(list, box, 100);
+
+    box.height = 1200;
+    await send("New question");
+    await expectText("OK");
+    expect(box.top).toBe(1200);
+  });
+
+  it("opens a saved conversation at its latest message", async () => {
+    // Fake the layout for any message list, since this one is created on open.
+    const tops = new WeakMap<Element, number>();
+    const isList = (el: Element) => el.getAttribute("data-testid") === "message-list";
+    const saved_ = {
+      scrollHeight: Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!,
+      scrollTop: Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!,
+    };
+    Object.defineProperty(Element.prototype, "scrollHeight", {
+      configurable: true,
+      get(this: Element) {
+        return isList(this) ? 2000 : 0;
+      },
+    });
+    Object.defineProperty(Element.prototype, "scrollTop", {
+      configurable: true,
+      get(this: Element) {
+        return tops.get(this) ?? 0;
+      },
+      set(this: Element, value: number) {
+        tops.set(this, value);
+      },
+    });
+    try {
+      const saved = backend.addThread(thread("Kettle"), {
+        messages: [
+          { id: "h1", role: "user", content: "First question", tool_calls: [] },
+          { id: "a1", role: "assistant", content: "Latest answer", tool_calls: [] },
+        ],
+      });
+      renderApp(`/c/${saved.id}`);
+      await expectText("Latest answer");
+      const list = screen.getByTestId("message-list");
+      await waitFor(() => expect(list.scrollTop).toBe(2000));
+    } finally {
+      Object.defineProperty(Element.prototype, "scrollHeight", saved_.scrollHeight);
+      Object.defineProperty(Element.prototype, "scrollTop", saved_.scrollTop);
+    }
+  });
 });

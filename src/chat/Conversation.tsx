@@ -1,4 +1,6 @@
 "use client";
+import { useLayoutEffect, useRef } from "react";
+
 import { ApiError, type Schemas } from "@/api/client";
 import { useThreadState } from "@/api/queries";
 import { SubmissionProgress } from "@/documents/SubmissionProgress";
@@ -14,6 +16,9 @@ export const INTERRUPTED_NOTICE =
   "The last reply was interrupted. Send your message again if you still need an answer.";
 export const RUNNING_ELSEWHERE =
   "A reply is being written in another tab or window. This page will update when it finishes.";
+
+/** Within this distance of the bottom counts as "reading the latest". */
+export const NEAR_BOTTOM_PX = 80;
 
 /** Messages worth showing: user text and assistant text (not tool plumbing). */
 function visible(messages: SavedMessage[]): SavedMessage[] {
@@ -43,6 +48,21 @@ export function Conversation({ threadId }: { threadId: string | null }) {
   const stateQuery = useThreadState(threadId);
   const state = stateQuery.data;
 
+  // Follow new content while the reader is at the bottom; leave them alone if
+  // they have scrolled up to reread. Opening a conversation or sending a
+  // message always goes to the bottom.
+  const listRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef(true);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list && followRef.current) list.scrollTop = list.scrollHeight;
+  });
+  function onScroll() {
+    const list = listRef.current;
+    if (!list) return;
+    followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX;
+  }
+
   if (threadId && stateQuery.error instanceof ApiError && stateQuery.error.status === 404) {
     return <p className="p-8 text-zinc-600">Conversation not found.</p>;
   }
@@ -58,7 +78,13 @@ export function Conversation({ threadId }: { threadId: string | null }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex-1 space-y-4 overflow-y-auto p-6" aria-live="polite">
+      <div
+        ref={listRef}
+        onScroll={onScroll}
+        data-testid="message-list"
+        className="flex-1 space-y-4 overflow-y-auto p-6"
+        aria-live="polite"
+      >
         {threadId === null && !liveHere && !errorHere ? (
           <p className="text-zinc-500">Ask a question about one of your household manuals.</p>
         ) : null}
@@ -128,7 +154,10 @@ export function Conversation({ threadId }: { threadId: string | null }) {
       </div>
       <Composer
         disabled={busy || runningElsewhere || loading}
-        onSend={(text) => void send(text, threadId, allMessages.length)}
+        onSend={(text) => {
+          followRef.current = true;
+          void send(text, threadId, allMessages.length);
+        }}
       />
     </div>
   );
